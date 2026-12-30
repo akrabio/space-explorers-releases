@@ -1,0 +1,29 @@
+# Turns an uploaded installer into a release. Kept in the private repo as scripts/publish-workflow.yml, which copies it here.
+name: Publish
+on:
+  push:
+    branches: ['upload-v*']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the release and remove the upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${BRANCH#upload-v}"
+          setup="Space-Explorers-Setup-$version.exe"
+          cd upload
+          cat setup.part-* > "$setup"
+          expected="$(sed -n 's/^sha512: //p' latest.yml)"
+          actual="$(openssl dgst -sha512 -binary "$setup" | base64 -w0)"
+          test -n "$expected" && test "$expected" = "$actual"
+          grep -qx "version: $version" latest.yml
+          gh release create "v$version" "$setup" "$setup.blockmap" latest.yml --target main --latest \
+            --title "Space Explorers $version" --notes "Download the Setup file and open it."
+          git push origin --delete "$BRANCH"
